@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.core.security import decode_access_token
 from app.db.models import User
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 # Pages the admin can grant per user (avatar menu / routes).
 PAGE_KEYS = ("processor", "point", "dashboard", "users", "database", "requests", "mudryia_requests", "tracking", "import", "lookups", "reports")

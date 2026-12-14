@@ -6,8 +6,7 @@ from app.api import deps
 router = APIRouter()
 
 @router.get("")
-def search(q: str = Query(..., min_length=2), db: Session = Depends(deps.get_db),
-           current_user = Depends(deps.get_current_user)):
+def search(q: str = Query(..., min_length=2), db: Session = Depends(deps.get_db)):
     # Prevent completely empty searches
     if not q or not q.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty")

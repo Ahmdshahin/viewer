@@ -16,6 +16,31 @@ const KINDS = [
   { key: "office", label: "Offices", values: true },
 ];
 
+// Canonical spelling for status values that can be entered via this page.
+// Any variant typed here is folded onto the canonical form before it is sent
+// to the API, so the DB never stores two spellings for the same state.
+const STATUS_ALIASES = {
+  request_status: {
+    "تم الإرسال": "تم الارسال",
+    "لم يتم الإرسال": "لم يتم الارسال",
+    "تم الرفع على المنظومة": "تم الرفع ع المنظومة",
+    "لم يتم الرفع على المنظومة": "لم يتم الرفع ع المنظومة",
+  },
+  survey_status: {
+    "تمت المعاينة": "تم المعاينه",
+    "لم تتم المعاينة": "لم يتم المعاينه",
+    "إعادة المعاينة": "اعاده معاينه",
+    "تم المعاينة": "تم المعاينه",
+  },
+};
+
+const snapStatus = (name, kind) => {
+  if (!name) return name;
+  const aliases = STATUS_ALIASES[kind];
+  if (aliases && aliases[name]) return aliases[name];
+  return name;
+};
+
 export default function LookupsAdmin() {
   const [kind, setKind] = useState("governorates");
   const [items, setItems] = useState([]);
@@ -89,7 +114,8 @@ export default function LookupsAdmin() {
     setNote("");
     try {
       if (isValueKind) {
-        await axios.post(`/api/v1/lookups/values/${kind}`, { name: addForm.name.trim() }, { headers: H() });
+        const snappedName = snapStatus(addForm.name.trim(), kind);
+        await axios.post(`/api/v1/lookups/values/${kind}`, { name: snappedName }, { headers: H() });
       } else {
         const body = { name: addForm.name.trim(), code: addForm.code.trim() || undefined };
         if (kind === "centers") body.governorate_id = Number(govFilter);
@@ -116,7 +142,7 @@ export default function LookupsAdmin() {
 
   const saveEdit = async () => {
     try {
-      const body = isValueKind ? { name: editForm.name } : editForm;
+      const body = isValueKind ? { name: snapStatus(editForm.name, kind) } : editForm;
       const url = isValueKind
         ? `/api/v1/lookups/values/${kind}/${editingId}`
         : `/api/v1/lookups/${kind}/${editingId}`;

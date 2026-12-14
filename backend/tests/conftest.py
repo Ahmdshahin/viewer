@@ -31,7 +31,7 @@ DB_HOST = os.getenv("GEOPORTAL_DB_HOST", "localhost")
 DB_PORT = int(os.getenv("GEOPORTAL_DB_PORT", "5432"))
 DB_USER = os.getenv("GEOPORTAL_DB_USER", "postgres")
 DB_PASSWORD = os.getenv("GEOPORTAL_DB_PASSWORD", "postgres")
-DB_NAME = os.getenv("GEOPORTAL_DB_NAME", "Taqnen_data")
+DB_NAME = os.getenv("GEOPORTAL_DB_NAME", "geoportal")
 
 # API Configuration Defaults
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")

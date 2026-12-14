@@ -237,8 +237,34 @@ CANONICAL_SURVEY_STATUSES = (
 # enters the app.
 SURVEY_STATUS_ALIASES = {
     "تمت المعاينة": "تم المعاينه",
+    "تم المعاينة": "تم المعاينه",
     "لم تتم المعاينة": "لم يتم المعاينه",
     "إعادة المعاينة": "اعاده معاينه",
+}
+
+# Canonical spelling for request statuses — one spelling per meaning. The
+# import and edit forms snap incoming values onto these so the DB never stores
+# two spellings for the same state (e.g. "تم الإرسال" vs "تم الارسال").
+CANONICAL_REQUEST_STATUSES = (
+    "جديد",
+    "قيد المعاينة",
+    "بالمراجعة الفنية",
+    "تم الارسال",
+    "لم يتم الارسال",
+    "تم الرفع ع المنظومة",
+    "لم يتم الرفع ع المنظومة",
+    "جاري العمل عليه",
+    "مقبول",
+    "مرفوض",
+)
+
+# Whole-word phrasing variants that the loose fold cannot catch — mapped onto
+# their canonical spelling before any fold matching.
+REQUEST_STATUS_ALIASES = {
+    "تم الإرسال": "تم الارسال",
+    "لم يتم الإرسال": "لم يتم الارسال",
+    "تم الرفع على المنظومة": "تم الرفع ع المنظومة",
+    "لم يتم الرفع على المنظومة": "لم يتم الرفع ع المنظومة",
 }
 
 # Unit-type spellings the ledgers should hold; a legacy export wrote "ارض"

@@ -36,8 +36,7 @@ class TopologyRequest(BaseModel):
     layer: str
 
 @router.post("/intersect")
-def analysis_intersect(req: IntersectRequest, db: Session = Depends(deps.get_db),
-                       current_user = Depends(deps.get_current_user)):
+def analysis_intersect(req: IntersectRequest, db: Session = Depends(deps.get_db)):
     for layer in req.layers:
         if layer not in VALID_LAYERS:
             raise HTTPException(status_code=400, detail=f"Invalid layer: {layer}")
@@ -81,8 +80,7 @@ def analysis_intersect(req: IntersectRequest, db: Session = Depends(deps.get_db)
     }
 
 @router.post("/duplicates")
-def check_duplicates(req: DuplicatesRequest, db: Session = Depends(deps.get_db),
-                     current_user = Depends(deps.get_current_user)):
+def check_duplicates(req: DuplicatesRequest, db: Session = Depends(deps.get_db)):
     if req.layer not in VALID_LAYERS:
         raise HTTPException(status_code=400, detail="Invalid layer name")
     _require_req_column(db, req.layer)
@@ -101,8 +99,7 @@ def check_duplicates(req: DuplicatesRequest, db: Session = Depends(deps.get_db),
     return {"duplicates": [dict(r._mapping) for r in rows]}
 
 @router.post("/layer-intersect")
-def layer_intersect(req: LayerIntersectRequest, db: Session = Depends(deps.get_db),
-                    current_user = Depends(deps.get_current_user)):
+def layer_intersect(req: LayerIntersectRequest, db: Session = Depends(deps.get_db)):
     if req.source_layer not in VALID_LAYERS or req.target_layer not in VALID_LAYERS:
         raise HTTPException(status_code=400, detail="Invalid layer name")
     _require_req_column(db, req.source_layer)
@@ -122,8 +119,7 @@ def layer_intersect(req: LayerIntersectRequest, db: Session = Depends(deps.get_d
     return {"intersections": [dict(r._mapping) for r in rows]}
 
 @router.post("/topology")
-def check_topology(req: TopologyRequest, db: Session = Depends(deps.get_db),
-                   current_user = Depends(deps.get_current_user)):
+def check_topology(req: TopologyRequest, db: Session = Depends(deps.get_db)):
     if req.layer not in VALID_LAYERS:
         raise HTTPException(status_code=400, detail="Invalid layer name")
     _require_req_column(db, req.layer)
@@ -160,8 +156,7 @@ class SameLayerOverlapRequest(BaseModel):
 SCAN_TIMEOUT_MS = 120_000
 
 @router.post("/same-layer-overlaps")
-def same_layer_overlaps(req: SameLayerOverlapRequest, db: Session = Depends(deps.get_db),
-                        current_user = Depends(deps.get_current_user)):
+def same_layer_overlaps(req: SameLayerOverlapRequest, db: Session = Depends(deps.get_db)):
     """
     "Select by Location" same-layer tool: find features in ONE layer that
     overlap another feature of the same layer, plus any invalid /
@@ -253,8 +248,7 @@ def same_layer_overlaps(req: SameLayerOverlapRequest, db: Session = Depends(deps
     }
 
 @router.get("/topology/{layer_name}")
-def check_topology_by_layer(layer_name: str, db: Session = Depends(deps.get_db),
-                            current_user = Depends(deps.get_current_user)):
+def check_topology_by_layer(layer_name: str, db: Session = Depends(deps.get_db)):
     # Find overlapping geometries in the same layer
     query = text(f'''
         SELECT a.id as id1, b.id as id2, ST_Area(ST_Intersection(ST_MakeValid(a.geometry), ST_MakeValid(b.geometry))) as overlap_area
@@ -267,8 +261,7 @@ def check_topology_by_layer(layer_name: str, db: Session = Depends(deps.get_db),
     return {"overlaps": [{"id1": r.id1, "id2": r.id2, "overlap_area": r.overlap_area} for r in overlaps]}
 
 @router.post("/intersect/{layer_name}")
-def intersect_layer(layer_name: str, aoi: AOIRequest, db: Session = Depends(deps.get_db),
-                    current_user = Depends(deps.get_current_user)):
+def intersect_layer(layer_name: str, aoi: AOIRequest, db: Session = Depends(deps.get_db)):
     # Accept any registered public spatial layer (map_layers table) so new
     # layers (e.g. mudryia, regoin) are intersectable out of the box.
     if not db.execute(text("SELECT 1 FROM map_layers WHERE table_name = :t"),

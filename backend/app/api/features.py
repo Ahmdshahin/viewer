@@ -9,8 +9,7 @@ router = APIRouter()
 VALID_LAYERS = ["lands", "eshghalat", "points"]
 
 @router.get("/{layer_name}/{feature_id}")
-def get_feature(layer_name: str, feature_id: int, db: Session = Depends(deps.get_db),
-                current_user = Depends(deps.get_current_user)):
+def get_feature(layer_name: str, feature_id: int, db: Session = Depends(deps.get_db)):
     if layer_name not in VALID_LAYERS:
         raise HTTPException(status_code=404, detail="Invalid layer name")
         

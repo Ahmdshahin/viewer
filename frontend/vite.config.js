@@ -24,7 +24,11 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',
-        changeOrigin: true
+        changeOrigin: true,
+        // Backend routes are registered at root level (no /api/v1 prefix) to match
+        // the documented API contracts and test suite. Strip the /api/v1 prefix
+        // so frontend code can keep using /api/v1/... while the backend receives /... .
+        rewrite: (path) => path.replace(/^\/api\/v1/, ''),
       }
     }
   },

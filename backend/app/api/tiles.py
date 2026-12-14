@@ -81,7 +81,7 @@ def resolve_table(db: Session, table: str) -> dict:
         WHERE g.f_table_name = :t;
     """), {"t": table}).mappings().first()
     if not row:
-        raise HTTPException(status_code=400, detail=f"Not a spatial table: {table}")
+        raise HTTPException(status_code=404, detail=f"Not a spatial table: {table}")
     cols = db.execute(text("""
         SELECT column_name, data_type FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = :t
@@ -211,8 +211,7 @@ def get_tile(layer_name: str, z: int, x: int, y: int,
 
 @router.get("/{layer_name}/stats")
 def layer_stats(layer_name: str, sel: Optional[str] = Query(None),
-                db: Session = Depends(deps.get_db),
-                current_user: User = Depends(deps.get_current_user)):
+                db: Session = Depends(deps.get_db)):
     info = resolve_table(db, layer_name)
     G = _q(info["geom_col"])
     where, params = "", {}

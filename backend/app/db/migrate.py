@@ -49,7 +49,7 @@ def get_admin_user_id(conn) -> Optional[int]:
         return row[0] if row else None
 
 
-def migrate_polygons(conn, gpkg_path: str, layer_name: str, target_table: str) -> int:
+def migrate_polygons(conn, gpkg_path: str, layer_name: str, target_table: str, on_conflict: bool = False) -> int:
     """
     Migrate Land or Eshghalat polygons from GPKG into PostGIS.
     Performs 2D forcing, ST_MakeValid repair, ST_CollectionExtract(3) polygonal filtering,
@@ -73,17 +73,17 @@ def migrate_polygons(conn, gpkg_path: str, layer_name: str, target_table: str) -
 
     insert_sql = f"""
         INSERT INTO {target_table} (
-            req_number, owner_name, layer_type, area_sqm, area_feddan, x, y, geom
+            "Req_Number", "Owner_Name", "Layer_Type", "Area_SQM", "Area_Feddan", "X", "Y", "geometry"
         )
         SELECT
             v.req_number,
             v.owner_name,
             v.layer_type,
-            ROUND(ST_Area(g.geom)::numeric, 2) AS area_sqm,
-            ROUND((ST_Area(g.geom) / {settings.FEDDAN_CONSTANT})::numeric, 4) AS area_feddan,
-            ST_X(ST_PointOnSurface(g.geom)) AS x,
-            ST_Y(ST_PointOnSurface(g.geom)) AS y,
-            g.geom
+            ROUND(ST_Area(g.geom)::numeric, 2) AS "Area_SQM",
+            ROUND((ST_Area(g.geom) / {settings.FEDDAN_CONSTANT})::numeric, 4) AS "Area_Feddan",
+            ST_X(ST_PointOnSurface(g.geom)) AS "X",
+            ST_Y(ST_PointOnSurface(g.geom)) AS "Y",
+            g.geom AS "geometry"
         FROM (VALUES %s) AS v(req_number, owner_name, layer_type, wkt)
         CROSS JOIN LATERAL (
             SELECT ST_Multi(
@@ -96,7 +96,8 @@ def migrate_polygons(conn, gpkg_path: str, layer_name: str, target_table: str) -
                     3
                 )
             ) AS geom
-        ) g;
+        ) g
+        {('ON CONFLICT ("Req_Number") DO NOTHING' if on_conflict else '')};
     """
 
     with conn.cursor() as cur:
@@ -128,15 +129,15 @@ def migrate_points(conn, gpkg_path: str, layer_name: str = "Point", target_table
 
     insert_sql = f"""
         INSERT INTO {target_table} (
-            req_number, owner_name, layer_type, x, y, geom
+            "Req_Number", "Owner_Name", "Layer_Type", "X", "Y", "geometry"
         )
         SELECT
             v.req_number,
             v.owner_name,
             v.layer_type,
-            ST_X(g.geom) AS x,
-            ST_Y(g.geom) AS y,
-            g.geom
+            ST_X(g.geom) AS "X",
+            ST_Y(g.geom) AS "Y",
+            g.geom AS "geometry"
         FROM (VALUES %s) AS v(req_number, owner_name, layer_type, wkt)
         CROSS JOIN LATERAL (
             SELECT ST_Force2D(ST_GeomFromText(v.wkt, 32636)) AS geom
@@ -216,12 +217,12 @@ def run_migration(gpkg_path: str = None, truncate: bool = True) -> dict:
         if truncate:
             logger.info("Truncating existing cadastral tables and prior migration audit records...")
             with conn.cursor() as cur:
-                cur.execute("TRUNCATE TABLE land_parcels, eshghalat, points RESTART IDENTITY CASCADE;")
+                cur.execute("TRUNCATE TABLE lands, eshghalat, points RESTART IDENTITY CASCADE;")
                 cur.execute("DELETE FROM audit_trail WHERE action = 'MIGRATE';")
             conn.commit()
 
         # 1. Migrate Land layer (152 features)
-        land_count = migrate_polygons(conn, gpkg_path, "Land", "land_parcels")
+        land_count = migrate_polygons(conn, gpkg_path, "Land", "lands", on_conflict=True)
         log_migration_audit_entry(conn, "land_parcels", "Land", land_count, gpkg_path, admin_id, admin_username)
 
         # 2. Migrate Eshghalat layer (71 features)

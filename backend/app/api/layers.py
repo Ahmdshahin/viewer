@@ -13,7 +13,6 @@ def get_layer_geojson(
     layer_name: str, 
     bbox: str | None = None,
     db: Session = Depends(deps.get_db),
-    current_user = Depends(deps.get_current_user)
 ):
     if layer_name not in VALID_LAYERS:
         raise HTTPException(status_code=404, detail="Invalid layer name")
@@ -67,7 +66,6 @@ def get_layer_attributes(
     order: str | None = "asc",
     q: str | None = None,
     db: Session = Depends(deps.get_db),
-    current_user = Depends(deps.get_current_user)
 ):
     if layer_name not in VALID_LAYERS:
         raise HTTPException(status_code=404, detail="Invalid layer name")
@@ -129,8 +127,7 @@ def get_layer_attributes(
 
 @router.get("/{layer_name}/search")
 def search_layer(layer_name: str, q: str = Query(..., min_length=2),
-                 db: Session = Depends(deps.get_db),
-                 current_user = Depends(deps.get_current_user)):
+                 db: Session = Depends(deps.get_db)):
     # Accept any registered public spatial layer (map_layers table), not just a
     # hard-coded list, so new layers (e.g. mudryia) are searchable out of the box.
     reg = db.execute(text(

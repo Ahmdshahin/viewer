@@ -23,7 +23,8 @@ from app.api.ledger_schema import EXPORT_COLUMNS, EXPORT_KEYS
 from app.api.xlsx_export import applied_filters
 from app.db.models import (
     AreaUnit, CadastralRequest, Center, Governorate, LookupValue, Notification,
-    CANONICAL_SURVEY_STATUSES, REQUEST_STATUSES, SURVEY_STATUS_ALIASES,
+    CANONICAL_REQUEST_STATUSES, CANONICAL_SURVEY_STATUSES, REQUEST_STATUSES,
+    REQUEST_STATUS_ALIASES, SURVEY_STATUS_ALIASES,
     UNIT_TYPE_ALIASES, User, Village, AuditTrail,
 )
 
@@ -688,6 +689,22 @@ def _snap_survey_status(value) -> Optional[str]:
 
 _SURVEY_STATUS_ALIAS_FOLDS = {_loose_key(k): v for k, v in SURVEY_STATUS_ALIASES.items()}
 
+_REQUEST_STATUS_ALIAS_FOLDS = {_loose_key(k): v for k, v in REQUEST_STATUS_ALIASES.items()}
+
+
+def _snap_request_status(value) -> Optional[str]:
+    """Canonical spelling for an incoming request status.
+
+    Whole-word variants (e.g. "تم الإرسال" vs the canonical "تم الارسال")
+    survive the letter-shape fold, so the explicit alias map is consulted
+    first; everything else snaps through the fold against the canonical list.
+    """
+    if isinstance(value, str):
+        aliased = _REQUEST_STATUS_ALIAS_FOLDS.get(_loose_key(value))
+        if aliased:
+            return aliased
+    return _snap_status(value, CANONICAL_REQUEST_STATUSES)
+
 
 def _request_row_values(db: Session, row: dict, req_number: str, current_user: User,
                         created_out: Optional[dict] = None) -> dict:
@@ -729,7 +746,7 @@ def _request_row_values(db: Session, row: dict, req_number: str, current_user: U
         "survey_status": _snap_survey_status(row.get("survey_status")),
         "survey_comment": str(row.get("survey_comment", "") or "").strip() or None,
         "office_comment": str(row.get("office_comment", "") or "").strip() or None,
-        "request_status": _snap_status(row.get("request_status"), REQUEST_STATUSES) or "جديد",
+        "request_status": _snap_request_status(row.get("request_status")) or "جديد",
         "reqra_number": str(row.get("reqra_number", "") or "").strip() or None,
         # No default here: a fill must not invent an entry date the sheet did
         # not supply. The sheet import stamps date.today() when it is missing;
@@ -1041,7 +1058,7 @@ class BulkFieldsIn(BaseModel):
     clear: List[str] = []
 
 
-ACCEPTED_SURVEY_STATUSES = ("تم المعاينة", "تمت المعاينة", "تم المعاينه")
+ACCEPTED_SURVEY_STATUSES = ("تم المعاينه",)
 
 
 def _allowed_request_statuses(db: Session) -> set:
@@ -1708,10 +1725,10 @@ def create_request(
         office_name=body.office,
         assigned_surveyor_id=_resolve_person(db, body.surveyor),
         assigned_office_id=_resolve_person(db, body.office),
-        survey_status=body.survey_status,
+        survey_status=_snap_survey_status(body.survey_status),
         survey_comment=body.survey_comment,
         office_comment=body.office_comment,
-        request_status=_snap_status(body.request_status, REQUEST_STATUSES) or "جديد",
+        request_status=_snap_request_status(body.request_status) or "جديد",
         reqra_number=body.reqra_number,
         entry_date=_parse_date(body.entry_date),
         survey_date=_parse_date(body.survey_date),
@@ -1793,10 +1810,10 @@ def update_request(
         r.area_value = None
         changes["area_value"] = None
     set_if("unit_type", body.unit_type)
-    set_if("survey_status", body.survey_status)
+    set_if("survey_status", _snap_survey_status(body.survey_status))
     set_if("survey_comment", body.survey_comment)
     set_if("office_comment", body.office_comment)
-    set_if("request_status", body.request_status)
+    set_if("request_status", _snap_request_status(body.request_status))
     # The status select replaces the old Change-status card, so a status
     # written here must stamp the same "last status change" the transition
     # endpoint would (the daily counters read Status_Updated_At).
@@ -1882,7 +1899,7 @@ def transition_request(
     r = db.query(CadastralRequest).filter(CadastralRequest.id == request_id).first()
     if not r:
         raise HTTPException(status_code=404, detail="Request not found")
-    target = (body.to or "").strip()
+    target = _snap_request_status((body.to or "").strip())
     if target not in _allowed_request_statuses(db):
         raise HTTPException(status_code=400, detail=f"حالة غير صالحة: {target}")
     old = r.request_status
@@ -1935,7 +1952,7 @@ def _apply_bulk_fields(db: Session, model, body: BulkFieldsIn, current_user: Use
     clear = {name for name in (body.clear or []) if name in BULK_FIELD_LABELS}
     surveyor = (body.surveyor or "").strip() or None
     office = (body.office or "").strip() or None
-    target_status = (body.request_status or "").strip() or None
+    target_status = _snap_request_status((body.request_status or "").strip()) or None
     if target_status is not None and target_status not in _allowed_request_statuses(db):
         raise HTTPException(status_code=400, detail=f"حالة غير صالحة: {target_status}")
     s_id = _resolve_person(db, surveyor) if surveyor else None
