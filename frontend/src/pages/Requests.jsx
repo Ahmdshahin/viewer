@@ -380,7 +380,19 @@ export function RequestLedger({ base = "/api/v1/requests", title = "طلبات �
     try { localStorage.setItem("ledger_density_" + base, density); } catch (e) {}
   }, [density, base]);
 
-  const surveyStatuses = uniq([...(staff.survStatuses || []), "تم المعاينة", "تم الرفع وجاري المراجعة", "لم يتم العمل عليه"]).sort((a, b) => a.localeCompare(b, "ar"));
+  const normStatusKey = (s) => (s || "").trim().replace(/[ةه]/g, "ه").replace(/[ىي]/g, "ي").replace(/أ|إ|آ/g, "ا").replace(/\s+/g, " ");
+  const surveyStatuses = (() => {
+    const seen = new Set();
+    const out = [];
+    for (const v of [...(staff.survStatuses || []), "تم المعاينة", "تم الرفع وجاري المراجعة", "لم يتم العمل عليه"]) {
+      const t = (v || "").trim();
+      const k = normStatusKey(t);
+      if (!t || seen.has(k)) continue;
+      seen.add(k);
+      out.push(t);
+    }
+    return out.sort((a, b) => a.localeCompare(b, "ar"));
+  })();
   const requestStatuses = uniq([...(staff.reqStatuses || []), "مقبول", "مرفوض", "قيد الدراسة", "جديد", "لا يوجد"]).sort((a, b) => a.localeCompare(b, "ar"));
   const unitTypes = uniq(["مبني", "أرض"].concat(rows.map((r) => r.unit_type))).sort((a, b) => a.localeCompare(b, "ar"));
   const governorateNames = governorates.map((g) => g.name);

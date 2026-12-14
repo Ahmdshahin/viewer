@@ -219,16 +219,18 @@ SURVEY_STATUSES = (
 # "تم المعاينة" and "تم المعاينه" for the same state, which split every count
 # and put both variants in one dropdown. SURVEY_STATUSES above stays the wider
 # acceptance superset for values that still exist in old rows.
+# Canonical display spellings used by the UI (unified). DB may still contain
+# legacy spellings; matching is normalized and values are canonicalized on read.
 CANONICAL_SURVEY_STATUSES = (
-    "لم يتم المعاينه",
-    "تم المعاينه",
+    "لم يتم المعاينة",
+    "تم المعاينة",
     "تعذر الرفع",
-    "اعاده معاينه",
-    "تم الرفع وجارى المراجعه",
+    "إعادة المعاينة",
+    "تم الرفع وجاري المراجعة",
     "مرفوض مكتب فني",
     "طلب متوقف",
     "ملف غير مكتمل",
-    "غير موجود بالمنظومه",
+    "غير موجود بالمنظومة",
 )
 
 # Phrasing variants of the same state that the loose fold cannot catch, because

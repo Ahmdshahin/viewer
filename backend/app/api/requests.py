@@ -686,6 +686,55 @@ def _snap_survey_status(value) -> Optional[str]:
             return aliased
     return _snap_status(value, CANONICAL_SURVEY_STATUSES)
 
+def _status_display(kind, value):
+    # Canonical display form for status-like values (used in API responses).
+    if value in (None, ""):
+        return value
+    text = str(value).strip()
+    if not text:
+        return text
+    if kind == "survey_status":
+        return _snap_survey_status(text) or text
+    if kind == "request_status":
+        return _snap_request_status(text) or text
+    return text
+
+
+def _expand_status_filter_values(kind, values):
+    # Expand a canonical filter value to all stored spellings.
+    out = []
+    seen = set()
+
+    def add(v):
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+
+    for raw in values or []:
+        if raw in (None, ""):
+            continue
+        text = str(raw).strip()
+        if not text:
+            continue
+        add(text)
+        canonical = _status_display(kind, text) or text
+        add(canonical)
+        if kind == "survey_status":
+            folded = _loose_key(text)
+            for alias, canon in SURVEY_STATUS_ALIASES.items():
+                if _loose_key(alias) == folded or canon == canonical or _loose_key(canon) == folded:
+                    add(alias); add(canon)
+            for a,b in [("ة","ه"),("ه","ة"),("ي","ى"),("ى","ي")]:
+                add(text.replace(a,b)); add(canonical.replace(a,b))
+        elif kind == "request_status":
+            folded = _loose_key(text)
+            for alias, canon in REQUEST_STATUS_ALIASES.items():
+                if _loose_key(alias) == folded or canon == canonical or _loose_key(canon) == folded:
+                    add(alias); add(canon)
+            for a,b in [("ة","ه"),("ه","ة"),("ي","ى"),("ى","ي")]:
+                add(text.replace(a,b)); add(canonical.replace(a,b))
+    return out
+
 
 _SURVEY_STATUS_ALIAS_FOLDS = {_loose_key(k): v for k, v in SURVEY_STATUS_ALIASES.items()}
 
@@ -811,10 +860,10 @@ def _request_out(r: CadastralRequest, geom: dict = None, geom_count: int = None)
         "village": None,
         "surveyor": r.surveyor_name,
         "office": r.office_name,
-        "survey_status": r.survey_status,
+        "survey_status": _status_display("survey_status", r.survey_status),
         "survey_comment": r.survey_comment,
         "office_comment": r.office_comment,
-        "request_status": r.request_status or "جديد",
+        "request_status": _status_display("request_status", r.request_status) or "جديد",
         "reqra_number": r.reqra_number,
         "entry_date": r.entry_date.isoformat() if r.entry_date else None,
         "survey_date": r.survey_date.isoformat() if r.survey_date else None,
@@ -1194,7 +1243,8 @@ def _apply_list_filters(query, db: Session, current_user: User, model, *,
     if statuses or want_empty_status:
         clauses = []
         if statuses:
-            clauses.append(model.request_status.in_(statuses))
+            expanded = _expand_status_filter_values("request_status", statuses)
+            clauses.append(model.request_status.in_(expanded))
         if want_empty_status:
             clauses.append(_is_blank(model.request_status))
         query = query.filter(or_(*clauses))
@@ -1202,7 +1252,8 @@ def _apply_list_filters(query, db: Session, current_user: User, model, *,
     if surveys or want_empty_survey:
         clauses = []
         if surveys:
-            clauses.append(model.survey_status.in_(surveys))
+            expanded = _expand_status_filter_values("survey_status", surveys)
+            clauses.append(model.survey_status.in_(expanded))
         if want_empty_survey:
             clauses.append(_is_blank(model.survey_status))
         query = query.filter(or_(*clauses))

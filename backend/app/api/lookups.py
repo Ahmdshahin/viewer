@@ -359,10 +359,11 @@ PEOPLE_COLUMNS = {
 
 # Seed = the exact values the request form offers today (per the approved
 # screenshots), plus any extra spellings already stored in ledger rows.
+# NOTE: survey_status values are canonicalized on read/display; keep seeds in
+# the preferred display spelling (one per meaning) to avoid duplicates.
 VALUE_SEED = {
     "request_status": ["مقبول", "مرفوض", "قيد الدراسة", "جديد", "لا يوجد", "مكتمل ولم يرسل"],
-    "survey_status": ["تم المعاينه", "تم الرفع وجارى المراجعه", "لم يتم العمل عليه",
-                      "تم المعاينة", "تم الرفع وجاري المراجعة", "لم يتم المعاينه"],
+    "survey_status": ["تم المعاينة", "تم الرفع وجاري المراجعة", "لم يتم العمل عليه"],
     "raw_status": ["تم الارسال جيوديسيا", "لم يتم الارسال جيوديسيا", "لم يتم العمل عليه",
                    "مرفوض جيوديسيا", "مقبول جيوديسيا", "مكتمل جيوديسيا"],
     "surveyor": [],
@@ -406,8 +407,33 @@ def _distinct_ledger_values(db: Session, kind: str) -> list:
     return sorted(out)
 
 
-def _value_out(o: LookupValue) -> dict:
-    return {"id": o.id, "name": o.name, "is_active": o.is_active}
+def _value_canonical(kind: str, name: str) -> str:
+    """Normalize a stored/display value to its canonical spelling.
+
+    We keep imported rows as-is in the DB, but unify what the UI shows and what
+    filters/saves use so spelling variants don't appear as duplicate options.
+    """
+    text = (name or "").strip()
+    if not text:
+        return ""
+    if kind == "survey_status":
+        try:
+            from app.api.requests import _snap_survey_status  # local import avoids cycles
+            return _snap_survey_status(text) or text
+        except Exception:
+            return text
+    if kind == "request_status":
+        try:
+            from app.api.requests import _snap_request_status
+            return _snap_request_status(text) or text
+        except Exception:
+            return text
+    return text
+
+
+def _value_out(o: LookupValue, *, kind: Optional[str] = None) -> dict:
+    name = _value_canonical(kind or o.kind, o.name)
+    return {"id": o.id, "name": name, "is_active": o.is_active}
 
 
 class ValueCreate(BaseModel):
@@ -446,7 +472,19 @@ def list_values(
     q = db.query(LookupValue).filter(LookupValue.kind == kind)
     if not include_inactive:
         q = q.filter(LookupValue.is_active == True)  # noqa: E712
-    return [_value_out(o) for o in q.order_by(LookupValue.name.asc()).all()]
+    rows = q.order_by(LookupValue.name.asc()).all()
+    # Deduplicate by canonical display name (keeps first/active representative).
+    seen = set()
+    out = []
+    for o in rows:
+        item = _value_out(o, kind=kind)
+        key = item["name"]
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    out.sort(key=lambda x: x["name"])
+    return out
 
 
 @router.post("/values/{kind}")
