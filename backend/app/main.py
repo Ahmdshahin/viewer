@@ -40,6 +40,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ---- Production prefix stripper ----
+# The React build (served from frontend/dist on this same port) calls
+# /api/v1/... while backend routes are registered at root level (/auth, /layers,
+# /prefs, ...). Strip the /api/v1 prefix so production requests reach the
+# correct routers without changing frontend code.
+@app.middleware("http")
+async def strip_api_v1_prefix(request, call_next):
+    path = request.scope.get("path", "")
+    if path.startswith("/api/v1/"):
+        request.scope["path"] = "/" + path[len("/api/v1/"):]
+    elif path == "/api/v1":
+        request.scope["path"] = "/"
+    return await call_next(request)
+
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(layers.router, prefix="/layers", tags=["layers"])
 app.include_router(tiles.router, prefix="/layers", tags=["tiles"])
