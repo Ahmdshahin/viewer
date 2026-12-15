@@ -9,6 +9,32 @@ const headers = () => {
   return token ? { Authorization: "Bearer " + token } : {};
 };
 
+// FastAPI may return a string detail, a validation-error array or plain text.
+// Surface all of them so the page never hides the real reason behind the
+// generic "Import failed" label.
+const importErrorMessage = (err) => {
+  const data = err.response?.data;
+  if (typeof data === "string" && data.trim()) return data;
+  if (data && typeof data === "object") {
+    if (typeof data.detail === "string" && data.detail.trim()) return data.detail;
+    if (Array.isArray(data.detail)) {
+      return data.detail
+        .map((d) => `${(d.loc || []).join(".")}: ${d.msg || JSON.stringify(d)}`.trim())
+        .join("; ");
+    }
+    if (data.detail && typeof data.detail === "object") return JSON.stringify(data.detail);
+    if (data.message) return data.message;
+    try { return JSON.stringify(data); } catch { /* fall through */ }
+  }
+  if (err.code === "ECONNABORTED" || /timeout/i.test(err.message || "")) {
+    return "Import timed out. Try a smaller file or ask an administrator to check the server load.";
+  }
+  if (err.request && !err.response) {
+    return "Import failed: no response from the server. Check your connection and try again.";
+  }
+  return err.message ? `Import failed: ${err.message}` : "Import failed";
+};
+
 // The two request ledgers this page can fill. They are full mirrors of the same
 // record shape, so both tabs work identically — only the API prefix and the
 // page you land on afterwards differ.
@@ -142,14 +168,16 @@ export default function ImportWorkbench() {
       : `${ledger.base}/import-result`;
     try {
       const res = await axios.post(url, fd, {
-        headers: { ...headers(), "Content-Type": "multipart/form-data" },
+        // Let the browser set the multipart boundary. Forcing the header without
+        // a boundary can make the server see an empty upload on some clients.
+        headers: headers(),
         // A legacy export can hold tens of thousands of rows; the fill-in-place
         // pass runs one SAVEPOINT per row, so give it room.
         timeout: tab === "legacy" ? 1800000 : 120000,
       });
       setResult(res.data);
     } catch (err) {
-      setError(err.response?.data?.detail || "Import failed");
+      setError(importErrorMessage(err));
     } finally {
       setBusy(false);
     }

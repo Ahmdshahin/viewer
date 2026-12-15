@@ -42,6 +42,7 @@ from app.api.requests import (
     _xlsx_attachment,
     _find_gov_by_code,
     _fill_request_from_sheet_row,
+    _normalize_result_value,
     _notify_all,
     _notify_user,
     _require_acceptable,
@@ -831,14 +832,10 @@ def mudryia_import_result(
         if not r:
             not_found.append(req_number)
             continue
-        result = str(row.get("result") or row.get("request_status") or "").strip()
+        result = _normalize_result_value(row.get("result") or row.get("request_status") or "")
         if not result:
             errors.append({"reason": "missing_result", "req_number": req_number})
             continue
-        if "مرفوض" in result:
-            result = "مرفوض"
-        elif "مقبول" in result:
-            result = "مقبول"
         old = r.request_status
         new_status = result if result in REQUEST_STATUSES else r.request_status
         r.request_status = new_status

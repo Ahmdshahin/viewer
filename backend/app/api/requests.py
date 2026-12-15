@@ -69,10 +69,24 @@ HEADER_MAP = {
 }
 RESULT_HEADER_MAP = {
     "رقم الطلب": "req_number",
+    "Request No": "req_number",
+    "Request Number": "req_number",
+    "Req Number": "req_number",
+    "Req No": "req_number",
     "النتيجة": "result",
     "الحالة": "result",
     "القبول والرفض": "result",
+    "Acceptance / Rejection": "result",
+    "Accept / Reject": "result",
+    "Acceptance or Rejection": "result",
+    "Acceptance": "result",
+    "Rejection": "result",
+    "Result": "result",
+    "Status": "result",
+    "حالة الطلب": "result",
     "رقم التقنين": "reqra_number",
+    "Reqra Number": "reqra_number",
+    "Reqra No": "reqra_number",
 }
 
 # Spellings seen in hand-made sheets that should mean the same field as the
@@ -372,6 +386,55 @@ def _reject_unmapped_sheet(parsed, unmapped):
             ),
         )
 
+def _header_fields(header: List[str], kind: str) -> set:
+    """Recognised field names in a candidate header row."""
+    fields = set()
+    for h in header:
+        if not h:
+            continue
+        field = _resolve_field(h, kind)
+        if field:
+            fields.add(field)
+    return fields
+
+
+def _find_result_header(rows) -> tuple:
+    """Find the header row of a results sheet exported with title/preamble rows.
+
+    External systems often put a report title, date or logo rows above the real
+    column names. The blank template we ship starts with the headers on row 1,
+    but real exports do not — reading row 1 as the header made every data row
+    unreadable and the import failed with "no readable rows".
+    """
+    for row in rows:
+        if row is None or all(c in (None, "") for c in row):
+            continue
+        candidate = [_norm_key(str(c)) if c is not None else "" for c in row]
+        if {"req_number", "result"} <= _header_fields(candidate, "result"):
+            return candidate, rows
+    return [], rows
+
+
+_RESULT_VALUE_ALIASES = {
+    "accepted": "مقبول", "accept": "مقبول", "acceptance": "مقبول",
+    "approved": "مقبول", "yes": "مقبول",
+    "rejected": "مرفوض", "reject": "مرفوض", "rejection": "مرفوض",
+    "declined": "مرفوض", "refused": "مرفوض", "no": "مرفوض",
+}
+
+
+def _normalize_result_value(value) -> str:
+    """Snap common acceptance/rejection wordings onto the two stored values."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if "مرفوض" in text or "رفض" in text:
+        return "مرفوض"
+    if "مقبول" in text or "قبول" in text:
+        return "مقبول"
+    return _RESULT_VALUE_ALIASES.get(_loose_key(text), text)
+
+
 def parse_sheet(raw: bytes, filename: str, unmapped_out: Optional[set] = None,
                 kind: str = "intake") -> List[dict]:
     """Parse an .xlsx or .csv upload into a list of field->value dicts.
@@ -399,7 +462,12 @@ def parse_sheet(raw: bytes, filename: str, unmapped_out: Optional[set] = None,
             # only add its bookkeeping headers to the unmapped report.
             for ws in wb.worksheets:
                 it = ws.iter_rows(values_only=True)
-                sheet_header = [_norm_key(str(c)) if c is not None else "" for c in next(it, [])]
+                if kind == "result":
+                    # Preamble rows are skipped; only a row that names both the
+                    # request number and a verdict column is treated as header.
+                    sheet_header, it = _find_result_header(it)
+                else:
+                    sheet_header = [_norm_key(str(c)) if c is not None else "" for c in next(it, [])]
                 if not any(_resolve_field(h, kind) == "req_number" for h in sheet_header if h):
                     continue
                 if not header:
@@ -425,10 +493,13 @@ def parse_sheet(raw: bytes, filename: str, unmapped_out: Optional[set] = None,
         if text is None:
             raise HTTPException(status_code=400, detail="Unreadable file encoding")
         reader = csv.reader(io.StringIO(text))
-        try:
-            header = [_norm_key(h) for h in next(reader)]
-        except StopIteration:
-            header = []
+        if kind == "result":
+            header, reader = _find_result_header(reader)
+        else:
+            try:
+                header = [_norm_key(h) for h in next(reader)]
+            except StopIteration:
+                header = []
         for r in reader:
             if not r or all(not (v or "").strip() for v in r):
                 continue
@@ -2424,14 +2495,10 @@ def import_result(
         if not r:
             not_found.append(req_number)
             continue
-        result = str(row.get("result") or row.get("request_status") or "").strip()
+        result = _normalize_result_value(row.get("result") or row.get("request_status") or "")
         if not result:
             errors.append({"reason": "missing_result", "req_number": req_number})
             continue
-        if "مرفوض" in result:
-            result = "مرفوض"
-        elif "مقبول" in result:
-            result = "مقبول"
         old = r.request_status
         new_status = result if result in REQUEST_STATUSES else r.request_status
         r.request_status = new_status
