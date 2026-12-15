@@ -703,6 +703,8 @@ export function RequestLedger({ base = "/api/v1/requests", title = "طلبات �
     if (filters.directorate_from) params.set("directorate_from", filters.directorate_from);
     if (filters.directorate_to) params.set("directorate_to", filters.directorate_to);
     if (filters.mine) params.set("assigned_to_me", "true");
+    if (sort?.key) params.set("sort", sort.key);
+    if (sort?.dir) params.set("dir", sort.dir);
     if (extra) for (const k of Object.keys(extra)) if (extra[k] != null && extra[k] !== "") params.set(k, extra[k]);
     return params;
   };
