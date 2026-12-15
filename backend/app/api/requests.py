@@ -700,22 +700,28 @@ def _status_display(kind, value):
     return text
 
 
-def _expand_status_filter_values(kind, values):
+def _expand_status_filter_values(kind, values, *, db=None, model=None, column_name=None):
     # Expand a canonical filter value to all stored spellings.
     out = []
     seen = set()
 
     def add(v):
-        if v not in seen:
-            seen.add(v)
-            out.append(v)
+        if v is None:
+            return
+        vv = str(v).strip()
+        if not vv or vv in seen:
+            return
+        seen.add(vv)
+        out.append(vv)
 
+    selected = []
     for raw in values or []:
         if raw in (None, ""):
             continue
         text = str(raw).strip()
         if not text:
             continue
+        selected.append(text)
         add(text)
         canonical = _status_display(kind, text) or text
         add(canonical)
@@ -733,6 +739,19 @@ def _expand_status_filter_values(kind, values):
                     add(alias); add(canon)
             for a,b in [("ة","ه"),("ه","ة"),("ي","ى"),("ى","ي")]:
                 add(text.replace(a,b)); add(canonical.replace(a,b))
+
+    # Critical: also match any DB-stored spelling that canonicalizes to the
+    # selected value (covers spacing/tatweel/diacritics variants missed above).
+    if db is not None and model is not None and column_name:
+        wanted = {(_status_display(kind, s) or s) for s in selected}
+        col = getattr(model, column_name, None)
+        if col is not None and wanted:
+            try:
+                for (v,) in db.query(col).filter(col.isnot(None), col != "").distinct().all():
+                    if v and (_status_display(kind, v) or str(v).strip()) in wanted:
+                        add(v)
+            except Exception:
+                pass
     return out
 
 
@@ -1243,7 +1262,7 @@ def _apply_list_filters(query, db: Session, current_user: User, model, *,
     if statuses or want_empty_status:
         clauses = []
         if statuses:
-            expanded = _expand_status_filter_values("request_status", statuses)
+            expanded = _expand_status_filter_values("request_status", statuses, db=db, model=model, column_name="request_status")
             clauses.append(model.request_status.in_(expanded))
         if want_empty_status:
             clauses.append(_is_blank(model.request_status))
@@ -1252,7 +1271,7 @@ def _apply_list_filters(query, db: Session, current_user: User, model, *,
     if surveys or want_empty_survey:
         clauses = []
         if surveys:
-            expanded = _expand_status_filter_values("survey_status", surveys)
+            expanded = _expand_status_filter_values("survey_status", surveys, db=db, model=model, column_name="survey_status")
             clauses.append(model.survey_status.in_(expanded))
         if want_empty_survey:
             clauses.append(_is_blank(model.survey_status))
