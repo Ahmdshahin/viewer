@@ -171,9 +171,10 @@ export default function ImportWorkbench() {
         // Let the browser set the multipart boundary. Forcing the header without
         // a boundary can make the server see an empty upload on some clients.
         headers: headers(),
-        // A legacy export can hold tens of thousands of rows; the fill-in-place
-        // pass runs one SAVEPOINT per row, so give it room.
-        timeout: tab === "legacy" ? 1800000 : 120000,
+        // Legacy imports and large result sheets can hold tens of thousands of
+        // rows. Give them enough time instead of timing out in the browser
+        // while the server is still working.
+        timeout: tab === "legacy" ? 1800000 : tab === "result" ? 900000 : 120000,
       });
       setResult(res.data);
     } catch (err) {
@@ -293,6 +294,7 @@ export default function ImportWorkbench() {
         ) : (
           <p className="text-sm text-gray-600 mb-1">
             <span className="font-semibold">Results from the external system</span> — each row updates the matching request to <span className="font-semibold">مقبول</span> or <span className="font-semibold">مرفوض</span>. A notification is sent to all active users.
+            Large files may take several minutes — keep this page open until the summary appears.
           </p>
         )}
         <p className="text-xs text-gray-400 mb-4">Accepted formats: .csv, .xlsx, .xlsm</p>
@@ -321,7 +323,10 @@ export default function ImportWorkbench() {
             className="inline-flex items-center px-4 py-2 rounded-md text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
           >
             <UploadCloud className={"w-4 h-4 mr-1.5 " + (busy ? "animate-bounce" : "")} />
-            {busy ? (tab === "legacy" ? "Importing legacy data…" : "Uploading…") : "Upload & import"}
+            {busy
+              ? (tab === "legacy" ? "Importing legacy data…"
+                : tab === "result" ? "Importing results…" : "Uploading…")
+              : "Upload & import"}
           </button>
           {tab !== "legacy" && (
             <button

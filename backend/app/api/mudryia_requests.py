@@ -43,6 +43,7 @@ from app.api.requests import (
     _find_gov_by_code,
     _fill_request_from_sheet_row,
     _normalize_result_value,
+    _requests_by_number,
     _notify_all,
     _notify_user,
     _require_acceptable,
@@ -820,6 +821,7 @@ def mudryia_import_result(
     updated, not_found, errors = [], [], []
     skipped_no_number = 0
     rejected = accepted = 0
+    numbered = []
     for row in parsed:
         req_number = _to_ascii_digits(row.get("req_number", "") or "").strip()
         if not req_number:
@@ -828,7 +830,11 @@ def mudryia_import_result(
             # quietly instead of reporting them as import errors.
             skipped_no_number += 1
             continue
-        r = db.query(MudryiaRequest).filter(MudryiaRequest.req_number == req_number).first()
+        numbered.append((req_number, row))
+    by_number = _requests_by_number(db, MudryiaRequest, [n for n, _ in numbered])
+
+    for req_number, row in numbered:
+        r = by_number.get(req_number)
         if not r:
             not_found.append(req_number)
             continue

@@ -435,6 +435,22 @@ def _normalize_result_value(value) -> str:
     return _RESULT_VALUE_ALIASES.get(_loose_key(text), text)
 
 
+def _requests_by_number(db, model, req_numbers):
+    """Fetch all result rows in batches instead of one SELECT per row.
+
+    A large results sheet used to issue thousands of round trips, which made
+    the browser time out even when the server was healthy. Keep the same
+    first-match semantics by not replacing an already-seen request number.
+    """
+    found = {}
+    unique = list(dict.fromkeys(req_numbers))
+    for start in range(0, len(unique), 1000):
+        chunk = unique[start:start + 1000]
+        for row in db.query(model).filter(model.req_number.in_(chunk)).all():
+            found.setdefault(row.req_number, row)
+    return found
+
+
 def parse_sheet(raw: bytes, filename: str, unmapped_out: Optional[set] = None,
                 kind: str = "intake") -> List[dict]:
     """Parse an .xlsx or .csv upload into a list of field->value dicts.
@@ -2483,6 +2499,7 @@ def import_result(
     skipped_no_number = 0
     rejected = 0
     accepted = 0
+    numbered = []
     for row in parsed:
         req_number = _to_ascii_digits(row.get("req_number", "") or "").strip()
         if not req_number:
@@ -2491,7 +2508,11 @@ def import_result(
             # quietly instead of reporting them as import errors.
             skipped_no_number += 1
             continue
-        r = db.query(CadastralRequest).filter(CadastralRequest.req_number == req_number).first()
+        numbered.append((req_number, row))
+    by_number = _requests_by_number(db, CadastralRequest, [n for n, _ in numbered])
+
+    for req_number, row in numbered:
+        r = by_number.get(req_number)
         if not r:
             not_found.append(req_number)
             continue
